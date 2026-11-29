@@ -260,7 +260,8 @@
         h("div", { class: "mid" }, h("div", { class: "plane" }, "✈"), dur(blockMin)),
         endBlock(leg.arr, t.arrBest, t.arrS, t.arrTz, "Sched.")),
       delay, facts.length ? h("div", { class: "facts" }, facts) : null,
-      L.stale ? h("p", { class: "small muted" }, "Last known status" + (ms(leg.fetched_at) ? ` (${ago(ms(leg.fetched_at))})` : "") + ", live update pending.") : null,
+      L.stale ? h("p", { class: "small muted" }, (L.stale === "app" ? "Status from the traveller's app" : "Last known status")
+        + (ms(leg.fetched_at) ? ` (${ago(ms(leg.fetched_at))})` : "") + ", live update pending.") : null,
       map, progress);
   }
 

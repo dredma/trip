@@ -16,16 +16,21 @@ delete noCoords.legs[0].arr_lat; delete noCoords.legs[0].arr_lon;
 const codeshare = { state: "active", display_name: "Kristian", expires_at: iso(14 * 60), live_enabled: true, live_error: null, legs: [
   { flight_no: "XQ123", airline: "Example Air", dep: "DXB", arr: "ZAG", date: "2026-10-22", dep_utc: iso(-300), arr_utc: iso(25), dep_tz: "Asia/Dubai", arr_tz: "Europe/Zagreb", fetched_at: iso(-20),
     live: { status: "EnRoute", op: "ZZ456", stale: "cache", aircraft: "Boeing 737 MAX 8", dep: { expected: iso(-214), actual: iso(-209) }, arr: { expected: iso(96) } } } ] };
+const fromApp = JSON.parse(JSON.stringify(codeshare));
+fromApp.legs[0].live.stale = "app"; fromApp.legs[0].fetched_at = iso(-3);
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   let fail = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fail++; };
-  for (const [name, q, status, body] of [["share_trip_delay", "", 200, delay], ["share_trip_live", "", 200, livePos], ["share_trip_nocoords", "", 200, noCoords], ["share_trip_delay_12h", "&h=12", 200, delay], ["share_trip_dmy_dot", "&d=dmy_dot", 200, delay], ["share_trip_iso_12h", "&h=12&d=iso", 200, delay], ["share_trip_bad_d", "&d=zzz", 200, delay], ["share_expired", "", 410, { state: "expired" }], ["share_trip_codeshare", "", 200, codeshare]]) {
+  for (const [name, q, status, body] of [["share_trip_delay", "", 200, delay], ["share_trip_live", "", 200, livePos], ["share_trip_nocoords", "", 200, noCoords], ["share_trip_delay_12h", "&h=12", 200, delay], ["share_trip_dmy_dot", "&d=dmy_dot", 200, delay], ["share_trip_iso_12h", "&h=12&d=iso", 200, delay], ["share_trip_bad_d", "&d=zzz", 200, delay], ["share_expired", "", 410, { state: "expired" }], ["share_trip_codeshare", "", 200, codeshare], ["share_trip_from_app", "", 200, fromApp]]) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "en-US", timezoneId: "Europe/Zagreb" });
     await ctx.addInitScript(`{ const N=${now}; const D=Date; Date.now=()=>N; }`);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
     await p.route('https://vtjtiyypfjjgbakziyjs.supabase.co/**', r => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }));
     await p.goto('http://localhost:8765/trip/?t=AbCdEfGhIjKlMnOpQrStUv' + q); await p.waitForTimeout(700);
     const txt = await p.innerText('body');
+    if (name === "share_trip_from_app") {
+      ok(/Status from the traveller's app \(3 min ago\)/.test(txt), "app status note");
+    }
     if (name === "share_trip_codeshare") {
       ok(/operated as ZZ 456/.test(txt), "codeshare operating number");
       ok(/Last known status \(20 min ago\)/.test(txt), "stale note");
