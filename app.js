@@ -252,13 +252,15 @@
     return h("section", { class: "card", "aria-label": `Flight ${i + 1} of ${n}` },
       h("div", { class: "row" },
         h("div", {}, h("div", { class: "flight" }, leg.flight_no.replace(/^([A-Z0-9]{2})(\d)/, "$1 $2")),
-          h("div", { class: "airline" }, [leg.airline, n > 1 ? `Flight ${i + 1} of ${n}` : null].filter(Boolean).join(" · "))),
+          h("div", { class: "airline" }, [leg.airline, L.op ? `operated as ${L.op.replace(/^([A-Z0-9]{2})(\d)/, "$1 $2")}` : null,
+            n > 1 ? `Flight ${i + 1} of ${n}` : null].filter(Boolean).join(" · "))),
         h("span", { class: "chip " + st.cls }, st.label)),
       h("div", { class: "route" },
         endBlock(leg.dep, t.depBest, t.depS, t.depTz, "Sched."),
         h("div", { class: "mid" }, h("div", { class: "plane" }, "✈"), dur(blockMin)),
         endBlock(leg.arr, t.arrBest, t.arrS, t.arrTz, "Sched.")),
       delay, facts.length ? h("div", { class: "facts" }, facts) : null,
+      L.stale ? h("p", { class: "small muted" }, "Last known status" + (ms(leg.fetched_at) ? ` (${ago(ms(leg.fetched_at))})` : "") + ", live update pending.") : null,
       map, progress);
   }
 

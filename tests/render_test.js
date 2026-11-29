@@ -12,16 +12,25 @@ livePos.legs[0].live.location = { lat: 47.8, lon: 12.4, alt_m: 11000, alt_ft: 36
 const noCoords = JSON.parse(JSON.stringify(delay));
 delete noCoords.legs[0].dep_lat; delete noCoords.legs[0].dep_lon;
 delete noCoords.legs[0].arr_lat; delete noCoords.legs[0].arr_lon;
+// Codeshare (made-up XQ123 flown as ZZ456), last known status only.
+const codeshare = { state: "active", display_name: "Kristian", expires_at: iso(14 * 60), live_enabled: true, live_error: null, legs: [
+  { flight_no: "XQ123", airline: "Example Air", dep: "DXB", arr: "ZAG", date: "2026-10-22", dep_utc: iso(-300), arr_utc: iso(25), dep_tz: "Asia/Dubai", arr_tz: "Europe/Zagreb", fetched_at: iso(-20),
+    live: { status: "EnRoute", op: "ZZ456", stale: "cache", aircraft: "Boeing 737 MAX 8", dep: { expected: iso(-214), actual: iso(-209) }, arr: { expected: iso(96) } } } ] };
 (async () => {
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   let fail = 0; const ok = (c, m) => { console.log((c ? "ok   " : "FAIL ") + m); if (!c) fail++; };
-  for (const [name, q, status, body] of [["share_trip_delay", "", 200, delay], ["share_trip_live", "", 200, livePos], ["share_trip_nocoords", "", 200, noCoords], ["share_trip_delay_12h", "&h=12", 200, delay], ["share_trip_dmy_dot", "&d=dmy_dot", 200, delay], ["share_trip_iso_12h", "&h=12&d=iso", 200, delay], ["share_trip_bad_d", "&d=zzz", 200, delay], ["share_expired", "", 410, { state: "expired" }]]) {
+  for (const [name, q, status, body] of [["share_trip_delay", "", 200, delay], ["share_trip_live", "", 200, livePos], ["share_trip_nocoords", "", 200, noCoords], ["share_trip_delay_12h", "&h=12", 200, delay], ["share_trip_dmy_dot", "&d=dmy_dot", 200, delay], ["share_trip_iso_12h", "&h=12&d=iso", 200, delay], ["share_trip_bad_d", "&d=zzz", 200, delay], ["share_expired", "", 410, { state: "expired" }], ["share_trip_codeshare", "", 200, codeshare]]) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: "en-US", timezoneId: "Europe/Zagreb" });
     await ctx.addInitScript(`{ const N=${now}; const D=Date; Date.now=()=>N; }`);
     const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
     await p.route('https://vtjtiyypfjjgbakziyjs.supabase.co/**', r => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) }));
     await p.goto('http://localhost:8765/trip/?t=AbCdEfGhIjKlMnOpQrStUv' + q); await p.waitForTimeout(700);
     const txt = await p.innerText('body');
+    if (name === "share_trip_codeshare") {
+      ok(/operated as ZZ 456/.test(txt), "codeshare operating number");
+      ok(/Last known status \(20 min ago\)/.test(txt), "stale note");
+      ok(/In the air/.test(txt) && /arrival 1 h 11 min late/.test(txt) && !/Waiting for live data/.test(txt), "delay shown from last known status");
+    }
     if (name === "share_trip_delay") {
       ok(/\b16:27\b/.test(txt) && !/\d (AM|PM)/.test(txt), "24h default even with en-US browser locale");
       ok(/Thu 22 Oct/.test(txt), "neutral date");
