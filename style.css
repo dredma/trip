@@ -51,7 +51,9 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .end:last-child { text-align: right; }
 .iata { font-size: 30px; font-weight: 700; letter-spacing: .5px; line-height: 1.1; }
 .time { font-size: 20px; font-weight: 600; margin-top: 4px; }
-.time.late { color: var(--bad); }
+.time.late { color: var(--bad); font-weight: 700; }
+.time .delta { font-size: 13px; font-weight: 600; }
+.early-note { color: var(--ok); }
 .time.early { color: var(--ok); }
 .sched { font-size: 13px; color: var(--muted); }
 .sched s { opacity: .8; }
@@ -95,4 +97,17 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .track-svg .apt { fill: var(--primary); stroke: var(--surface); stroke-width: 1.2; }
 .track-svg .live path { fill: #e8a317; stroke: #e8a317; stroke-width: 1.2; stroke-linejoin: round; }
 .track-svg .est path { fill: none; stroke: var(--on-surface); stroke-width: 1.6; stroke-linejoin: round; }
+.track-svg { border-radius: 10px; }
+.track-svg .sea { fill: #d6e6f5; }
+.track-svg .land { fill: #f3efe6; stroke: #9fb3c8; stroke-width: 0.6; stroke-linejoin: round; }
+.track-svg .lake { fill: #d6e6f5; stroke: #9fb3c8; stroke-width: 0.4; }
+.track-svg .border { fill: none; stroke: #b9c3cf; stroke-width: 0.6; stroke-dasharray: 2 1.5; }
+.track-svg .apt-label { font: 700 9px Nunito, system-ui, sans-serif; fill: var(--on-surface); paint-order: stroke; stroke: #ffffff; stroke-width: 2.5px; stroke-linejoin: round; }
+@media (prefers-color-scheme: dark) {
+  .track-svg .sea { fill: #0f2236; }
+  .track-svg .land { fill: #2a3441; stroke: #4a5a6e; }
+  .track-svg .lake { fill: #0f2236; stroke: #4a5a6e; }
+  .track-svg .border { stroke: #55657a; }
+  .track-svg .apt-label { stroke: #1c2128; }
+}
 .track-cap { margin: 6px 0 0; font-size: 12px; color: var(--muted); }

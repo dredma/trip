@@ -5,11 +5,12 @@ const delay = { state: "active", display_name: "Kristian", expires_at: iso(14 * 
   { flight_no: "LH1411", airline: "Lufthansa", dep: "ZAG", arr: "FRA", date: "2026-10-22", dep_utc: iso(-95), arr_utc: iso(5), dep_tz: "Europe/Zagreb", arr_tz: "Europe/Berlin",
     dep_lat: 45.743, dep_lon: 16.069, arr_lat: 50.037, arr_lon: 8.562, fetched_at: iso(-6),
     live: { status: "EnRoute", aircraft: "Airbus A320neo", dep: { expected: iso(-55), actual: iso(-52), terminal: "1", gate: "B4" }, arr: { expected: iso(42), terminal: "1", gate: "A26" } } },
-  { flight_no: "LH400", airline: "Lufthansa", dep: "FRA", arr: "JFK", date: "2026-10-22", dep_utc: iso(75), arr_utc: iso(600), dep_tz: "Europe/Berlin", arr_tz: "America/New_York", fetched_at: iso(-6),
+  { flight_no: "LH400", airline: "Lufthansa", dep: "FRA", arr: "JFK", date: "2026-10-22", dep_utc: iso(75), arr_utc: iso(600), dep_tz: "Europe/Berlin", arr_tz: "America/New_York", dep_lat: 50.037, dep_lon: 8.562, arr_lat: 40.641, arr_lon: -73.778, fetched_at: iso(-6),
     live: { status: "Expected", dep: { expected: iso(75), gate: "Z25" }, arr: { expected: iso(590) } } } ] };
 const livePos = JSON.parse(JSON.stringify(delay));
 livePos.legs[0].live.location = { lat: 47.8, lon: 12.4, alt_m: 11000, alt_ft: 36089, speed_kmh: 900, speed_kt: 486, track_deg: 320, reported_at: iso(-2) };
 const noCoords = JSON.parse(JSON.stringify(delay));
+for (const l of noCoords.legs) for (const k of ["dep_lat", "dep_lon", "arr_lat", "arr_lon"]) delete l[k];
 delete noCoords.legs[0].dep_lat; delete noCoords.legs[0].dep_lon;
 delete noCoords.legs[0].arr_lat; delete noCoords.legs[0].arr_lon;
 // Codeshare (made-up XQ123 flown as ZZ456), last known status only.
@@ -42,6 +43,10 @@ fromApp.legs[0].live.stale = "app"; fromApp.legs[0].fetched_at = iso(-3);
       ok(/Estimated position/.test(txt) && /Approximate · not for navigation/.test(txt), "estimated plane caption");
       ok(await p.$("svg.track-svg"), "route svg");
       ok(await p.$("svg.track-svg g.est") && !(await p.$("div.progress")), "outline plane, no progress bar when map is shown");
+      ok(await p.$("svg.track-svg path.land") && await p.$("svg.track-svg rect.sea"), "map background with land and sea");
+      ok((await p.$$eval("section.card svg.track-svg text.apt-label", (e) => e.slice(0, 2).map((x) => x.textContent).join(","))) === "ZAG,FRA", "airport codes on the map");
+      const later = await p.$$eval("section.card svg.track-svg", (e) => e.length);
+      ok(later === 2, "route map also on the leg before departure (" + later + ")");
       ok(/page checked 17:19/.test(txt) && /valid until Fri 23 Oct 01:19/.test(txt), "checked/expiry in 24h");
       await p.click('#hfmt button[data-h="12"]');
       const t2 = await p.innerText('body');

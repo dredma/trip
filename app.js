@@ -144,8 +144,16 @@
         estimated: false, loc, depLat, depLon, arrLat, arrLon,
       };
     }
-    if (!Number.isFinite(depT) || !Number.isFinite(arrT) || arrT <= depT) return null;
-    if (!(st.inAir || (now >= depT && now < arrT))) return null;
+    // Before departure and after landing the route is still drawn, without a plane.
+    const landed = (leg.live || {}).status === "Arrived" || (Number.isFinite(arrT) && now >= arrT && !st.inAir);
+    const before = Number.isFinite(depT) && now < depT && !st.inAir;
+    if (!Number.isFinite(depT) || !Number.isFinite(arrT) || arrT <= depT || landed || before) {
+      return {
+        lat: depLat, lon: depLon,
+        track: gcCourse(depLat, depLon, arrLat, arrLon),
+        estimated: true, ground: true, loc, depLat, depLon, arrLat, arrLon,
+      };
+    }
     let f = (now - depT) / (arrT - depT);
     f = Math.max(0.02, Math.min(0.98, f));
     const [lat, lon] = gcPoint(depLat, depLon, arrLat, arrLon, f);
@@ -155,6 +163,8 @@
       estimated: true, loc, depLat, depLon, arrLat, arrLon,
     };
   }
+  // Local flat map: longitude scaled by cos(centre latitude) so shapes keep
+  // their proportions. Returns the projection and its degree bounds.
   function projecter(pts) {
     let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
     for (const [lat, lon] of pts) {
@@ -162,16 +172,63 @@
       minLon = Math.min(minLon, lon); maxLon = Math.max(maxLon, lon);
     }
     if (maxLon - minLon > 150) return null;
-    const latSpan = Math.max((maxLat - minLat) * 1.7, 6);
-    const lonSpan = Math.max((maxLon - minLon) * 1.7, 12);
+    const W = 320, H = 140;
     const cLat = (minLat + maxLat) / 2, cLon = (minLon + maxLon) / 2;
+    const kx = Math.max(0.15, Math.cos(rad(Math.max(-80, Math.min(80, cLat)))));
+    let lonSpan = Math.max((maxLon - minLon) * 1.7, 12);
+    let latSpan = Math.max((maxLat - minLat) * 1.7, 6);
+    // Fit the 320x140 frame: widen whichever side is short.
+    const unitX = lonSpan * kx, unitY = latSpan;
+    if (unitX / unitY < W / H) lonSpan = unitY * (W / H) / kx; else latSpan = unitX * (H / W);
     minLat = cLat - latSpan / 2; maxLat = cLat + latSpan / 2;
     minLon = cLon - lonSpan / 2; maxLon = cLon + lonSpan / 2;
-    const W = 320, H = 140;
-    return (lat, lon) => [
+    const proj = (lat, lon) => [
       (lon - minLon) / (maxLon - minLon) * W,
       (maxLat - lat) / (maxLat - minLat) * H,
     ];
+    proj.bounds = { minLat, maxLat, minLon, maxLon };
+    return proj;
+  }
+  function baseMap(proj) {
+    const G = geo();
+    if (!G) return [];
+    const b = proj.bounds;
+    const path = (groups, close) => {
+      let d = "";
+      for (const pts of groups) {
+        let a = Infinity, z = -Infinity, w = Infinity, e = -Infinity;
+        for (const [lat, lon] of pts) { a = Math.min(a, lat); z = Math.max(z, lat); w = Math.min(w, lon); e = Math.max(e, lon); }
+        if (z < b.minLat || a > b.maxLat || e < b.minLon || w > b.maxLon) continue;
+        d += pts.map((p, i) => {
+          const [x, y] = proj(p[0], p[1]);
+          return (i ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1);
+        }).join(" ") + (close ? "Z " : " ");
+      }
+      return d;
+    };
+    const out = [svgEl("rect", { x: 0, y: 0, width: 320, height: 140, class: "sea" })];
+    const land = path(G.land, true), lakes = path(G.lakes, true), borders = path(G.borders, false);
+    if (land) out.push(svgEl("path", { d: land, class: "land" }));
+    if (lakes) out.push(svgEl("path", { d: lakes, class: "lake" }));
+    if (borders) out.push(svgEl("path", { d: borders, class: "border" }));
+    return out;
+  }
+  // Self-hosted Natural Earth outlines (world.js), decoded once.
+  let geoCache = null;
+  function decodeGroups(flat, q) {
+    const out = []; let i = 0;
+    while (i < flat.length) {
+      const n = flat[i++], pts = []; let x = 0, y = 0;
+      for (let k = 0; k < n; k++) { x += flat[i++]; y += flat[i++]; pts.push([y / q, x / q]); }
+      out.push(pts);
+    }
+    return out;
+  }
+  function geo() {
+    const G = window.TRIP_GEO;
+    if (!G) return null;
+    if (!geoCache) geoCache = { land: decodeGroups(G.land, G.q), lakes: decodeGroups(G.lakes, G.q), borders: decodeGroups(G.borders, G.q) };
+    return geoCache;
   }
   function trackMap(leg, t, st) {
     const mark = planeMark(leg, Date.now(), st);
@@ -189,11 +246,22 @@
     const [dx, dy] = proj(mark.arrLat, mark.arrLon);
     const plane = svgEl("g", { transform: `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${mark.track.toFixed(1)})`, class: mark.estimated ? "est" : "live" },
       svgEl("path", { d: "M0,-8 L5,7 L0,4 L-5,7 Z" }));
+    // Airport code beside its dot, on the upper side of the route line.
+    const label = (x, y, code, tx, ty) => {
+      const len = Math.hypot(tx - x, ty - y) || 1;
+      let nx = -(ty - y) / len, ny = (tx - x) / len;
+      if (ny > 0.01 || (Math.abs(ny) <= 0.01 && nx > 0)) { nx = -nx; ny = -ny; }
+      const lx = Math.max(14, Math.min(306, x + nx * 12));
+      const ly = Math.max(11, Math.min(133, y + ny * 12 + 3.5));
+      return svgEl("text", { x: lx.toFixed(1), y: ly.toFixed(1), class: "apt-label", "text-anchor": "middle" }, code);
+    };
     const svg = svgEl("svg", { viewBox: "0 0 320 140", class: "track-svg", "aria-hidden": "true" },
+      baseMap(proj),
       svgEl("path", { d, class: "arc" }),
       svgEl("circle", { cx: ox.toFixed(1), cy: oy.toFixed(1), r: 3.5, class: "apt" }),
       svgEl("circle", { cx: dx.toFixed(1), cy: dy.toFixed(1), r: 3.5, class: "apt" }),
-      plane);
+      label(ox, oy, leg.dep, dx, dy), label(dx, dy, leg.arr, ox, oy),
+      mark.ground ? null : plane);
     const facts = [];
     if (!mark.estimated) {
       const alt = formatAlt(mark.loc), spd = formatSpd(mark.loc);
@@ -203,7 +271,7 @@
         const agoMin = Math.round((Date.now() - Date.parse(mark.loc.reported_at)) / MIN);
         facts.push(agoMin < 1 ? "Updated just now" : "Updated " + agoMin + " min ago");
       }
-    } else {
+    } else if (!mark.ground) {
       facts.push("Estimated position");
     }
     facts.push("Approximate · not for navigation");
@@ -214,10 +282,14 @@
 
   function endBlock(iata, best, sched, tz, label) {
     const diff = (ms(best) - ms(sched)) / MIN;
-    const changed = Math.abs(diff) >= 5;
+    // Same rule as the app: 2 minutes or more off the schedule is late/early.
+    const r = Math.round(diff);
+    const changed = Math.abs(r) >= 2;
+    const cls = r >= 2 ? " late" : r <= -2 ? " early" : "";
+    const delta = (r > 0 ? "+" : "\u2212") + dur(r);
     return h("div", { class: "end" },
       h("div", { class: "iata" }, iata),
-      h("div", { class: "time" + (diff >= 15 ? " late" : diff <= -5 ? " early" : "") }, fmtTime(best, tz)),
+      h("div", { class: "time" + cls }, fmtTime(best, tz), changed ? h("span", { class: "delta" }, " " + delta) : null),
       h("div", { class: "sched" }, changed ? [label + " ", h("s", {}, fmtTime(sched, tz))] : label + " " + fmtDay(sched, tz)));
   }
 
@@ -243,11 +315,16 @@
           h("span", {}, dur((arr0 - now) / MIN) + " to go")));
     }
     let delay = null;
-    if (L.status !== "Canceled" && (depDelay >= 15 || delayMin >= 15)) {
+    if (L.status !== "Canceled" && (Math.abs(depDelay) >= 2 || Math.abs(delayMin) >= 2)) {
+      const late = [], early = [];
+      if (depDelay >= 2) late.push("departure " + dur(depDelay) + " late");
+      if (delayMin >= 2) late.push("arrival " + dur(delayMin) + " late");
+      if (depDelay <= -2) early.push("departure " + dur(depDelay) + " early");
+      if (delayMin <= -2) early.push("arrival " + dur(delayMin) + " early");
+      const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
       delay = h("div", { class: "delay" },
-        depDelay >= 15 ? `Departure ${dur(depDelay)} late` : "",
-        depDelay >= 15 && delayMin >= 15 ? " · " : "",
-        delayMin >= 15 ? `arrival ${dur(delayMin)} late` : "");
+        late.length ? cap(late.join(" \u00b7 ")) : null,
+        early.length ? h("span", { class: "early-note" }, (late.length ? " \u00b7 " : "") + cap(early.join(" \u00b7 "))) : null);
     }
     return h("section", { class: "card", "aria-label": `Flight ${i + 1} of ${n}` },
       h("div", { class: "row" },
