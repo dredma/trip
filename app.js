@@ -64,7 +64,22 @@
       depS, arrS, depTz: leg.dep_tz || d.tz, arrTz: leg.arr_tz || a.tz,
       depBest: d.actual || d.expected || depS, depActual: d.actual,
       arrBest: a.actual || a.expected || arrS, arrActual: a.actual,
+      // Before departure an arrival that is only the provider's statistical
+      // prediction is not a delay: under 15 min off it is hidden (schedule
+      // shown), otherwise shown in grey as "Expected HH:MM".
+      arrPredicted: !a.actual && !!a.expected && a.predicted === true,
     };
+  }
+
+  const LEFT = new Set(["Departed", "EnRoute", "Approaching", "Arrived", "Diverted"]);
+  // Pre-departure prediction: "hidden", "expected" or null (normal rules).
+  function preDeparturePrediction(leg, t) {
+    if (!t.arrPredicted) return null;
+    const L = leg.live || {}, d = L.dep || {};
+    if (LEFT.has(L.status) || d.actual) return null;
+    if ((d.expected && d.predicted !== true) || t.depActual) return null;
+    const off = Math.abs(Math.round((ms(t.arrBest) - ms(t.arrS)) / MIN));
+    return off >= 15 ? "expected" : "hidden";
   }
 
   const STATUS = {
@@ -281,7 +296,7 @@
   }
 
 
-  function endBlock(iata, best, sched, tz, label) {
+  function endBlock(iata, best, sched, tz, label, expected) {
     const diff = (ms(best) - ms(sched)) / MIN;
     // Same rule as the app: 2 minutes or more off the schedule is late/early.
     const r = Math.round(diff);
@@ -291,11 +306,15 @@
     return h("div", { class: "end" },
       h("div", { class: "iata" }, iata),
       h("div", { class: "time" + cls }, fmtTime(best, tz), changed ? h("span", { class: "delta" }, " " + delta) : null),
-      h("div", { class: "sched" }, changed ? [label + " ", h("s", {}, fmtTime(sched, tz))] : label + " " + fmtDay(sched, tz)));
+      h("div", { class: "sched" }, changed ? [label + " ", h("s", {}, fmtTime(sched, tz))] : label + " " + fmtDay(sched, tz)),
+      expected ? h("div", { class: "sched expected" }, "Expected " + fmtTime(expected, tz)) : null);
   }
 
   function legCard(leg, i, n) {
     const t = times(leg), st = statusOf(leg, t), L = leg.live || {}, d = L.dep || {}, a = L.arr || {};
+    const pred = preDeparturePrediction(leg, t);
+    const predTime = pred === "expected" ? t.arrBest : null;
+    if (pred) t.arrBest = t.arrS;
     const delayMin = Math.round((ms(t.arrBest) - ms(t.arrS)) / MIN);
     const depDelay = Math.round((ms(t.depBest) - ms(t.depS)) / MIN);
     const blockMin = (ms(t.arrBest) - ms(t.depBest)) / MIN;
@@ -336,7 +355,7 @@
       h("div", { class: "route" },
         endBlock(leg.dep, t.depBest, t.depS, t.depTz, "Sched."),
         h("div", { class: "mid" }, h("div", { class: "plane" }, "✈"), dur(blockMin)),
-        endBlock(leg.arr, t.arrBest, t.arrS, t.arrTz, "Sched.")),
+        endBlock(leg.arr, t.arrBest, t.arrS, t.arrTz, "Sched.", predTime)),
       delay, facts.length ? h("div", { class: "facts" }, facts) : null,
       L.stale ? h("p", { class: "small muted" }, (L.stale === "app" ? "Status from the traveller's app" : "Last known status")
         + (ms(leg.fetched_at) ? ` (${ago(ms(leg.fetched_at))})` : "") + ", live update pending.") : null,
