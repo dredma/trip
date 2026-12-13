@@ -142,6 +142,29 @@
     const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
     return (deg(Math.atan2(y, x)) + 360) % 360;
   }
+  // Live ADS-B positions rarely sit exactly on the drawn great-circle line
+  // (airways, arrival routes, vectoring). For the route sketch the live plane
+  // is placed on the line at the point nearest to its reported position, so it
+  // always rides its own leg's line. A position far off the route (more than
+  // max(100 km, a quarter of the route), e.g. a diversion) is left where it is.
+  function gcNearestOnRoute(lat1, lon1, lat2, lon2, lat, lon) {
+    const R = 6371;
+    const v = (la, lo) => [Math.cos(rad(la)) * Math.cos(rad(lo)), Math.cos(rad(la)) * Math.sin(rad(lo)), Math.sin(rad(la))];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const A = v(lat1, lon1), B = v(lat2, lon2), P = v(lat, lon);
+    const dAB = Math.acos(Math.max(-1, Math.min(1, dot(A, B))));
+    if (dAB < 1e-9) return null;
+    const c = dot(A, B);
+    let T = [B[0] - c * A[0], B[1] - c * A[1], B[2] - c * A[2]];
+    const tl = Math.hypot(...T);
+    T = T.map((x) => x / tl);
+    const ang = Math.atan2(dot(P, T), dot(P, A)); // radians along the route from A
+    const n = [A[1] * B[2] - A[2] * B[1], A[2] * B[0] - A[0] * B[2], A[0] * B[1] - A[1] * B[0]];
+    const crossKm = Math.asin(Math.max(-1, Math.min(1, Math.abs(dot(P, n)) / Math.sin(dAB)))) * R;
+    const f = Math.max(0, Math.min(1, ang / dAB));
+    const [nlat, nlon] = gcPoint(lat1, lon1, lat2, lon2, f);
+    return { lat: nlat, lon: nlon, crossKm, routeKm: dAB * R, rawF: ang / dAB };
+  }
   function planeMark(leg, now, st) {
     const depLat = num(leg.dep_lat), depLon = num(leg.dep_lon);
     const arrLat = num(leg.arr_lat), arrLon = num(leg.arr_lon);
@@ -153,8 +176,14 @@
     const tms = times(leg);
     const depT = ms(tms.depActual || tms.depBest), arrT = ms(tms.arrBest);
     if (fresh) {
+      let lat = loc.lat, lon = loc.lon;
+      // Show the live plane on its own leg's route line (nearest point).
+      const near = gcNearestOnRoute(depLat, depLon, arrLat, arrLon, loc.lat, loc.lon);
+      if (near && near.crossKm <= Math.max(100, near.routeKm / 4) && near.rawF > -0.1 && near.rawF < 1.1) {
+        lat = near.lat; lon = near.lon;
+      }
       return {
-        lat: loc.lat, lon: loc.lon,
+        lat, lon,
         track: num(loc.track_deg) ?? gcCourse(depLat, depLon, arrLat, arrLon),
         estimated: false, loc, depLat, depLon, arrLat, arrLon,
       };
