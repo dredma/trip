@@ -98,7 +98,26 @@
       : !leg.live && now > ms(t.depS) - 6 * 3600000 ? ["Awaiting live data", ""] : ["Scheduled", ""]);
     const late = (ms(t.depBest) - ms(t.depS)) / MIN;
     if ((label === "Scheduled" || label === "Check-in") && late >= 15) { label = "Delayed"; cls = "bad"; }
-    return { label, cls, inAir: s === "EnRoute" || s === "Departed" || s === "Approaching" };
+    let inAir = s === "EnRoute" || s === "Departed" || s === "Approaching";
+    // Providers (and the airline board) can keep a pre-departure status such as
+    // "Expected" after takeoff. Use the evidence instead: an actual departure
+    // time, a fresh live position, or the clock past departure while the
+    // estimated plane is drawn along the route. Never for landed, landing-soon,
+    // cancelled or diverted flights, and not once the best arrival time passed.
+    const PRE = new Set(["Expected", "Unknown", "CheckIn", "Boarding", "GateClosed", "Delayed", undefined]);
+    if (!inAir && leg.live && PRE.has(s) && !t.arrActual) {
+      const loc = leg.live.location;
+      const reported = loc && loc.reported_at ? Date.parse(loc.reported_at) : NaN;
+      const fresh = Number.isFinite(reported) && now - reported <= 15 * MIN && num(loc.lat) != null && num(loc.lon) != null;
+      const depT = ms(t.depActual || t.depBest), arrT = ms(t.arrBest);
+      const beforeArrival = !Number.isFinite(arrT) || now < arrT;
+      const underWay = !!t.depActual || fresh || (Number.isFinite(depT) && now >= depT);
+      if (underWay && beforeArrival) {
+        inAir = true;
+        label = "In the air"; cls = "ok";
+      }
+    }
+    return { label, cls, inAir };
   }
 
   const SVGNS = "http://www.w3.org/2000/svg";
@@ -163,7 +182,7 @@
     const crossKm = Math.asin(Math.max(-1, Math.min(1, Math.abs(dot(P, n)) / Math.sin(dAB)))) * R;
     const f = Math.max(0, Math.min(1, ang / dAB));
     const [nlat, nlon] = gcPoint(lat1, lon1, lat2, lon2, f);
-    return { lat: nlat, lon: nlon, crossKm, routeKm: dAB * R, rawF: ang / dAB };
+    return { lat: nlat, lon: nlon, f, crossKm, routeKm: dAB * R, rawF: ang / dAB };
   }
   function planeMark(leg, now, st) {
     const depLat = num(leg.dep_lat), depLon = num(leg.dep_lon);
@@ -176,14 +195,14 @@
     const tms = times(leg);
     const depT = ms(tms.depActual || tms.depBest), arrT = ms(tms.arrBest);
     if (fresh) {
-      let lat = loc.lat, lon = loc.lon;
+      let lat = loc.lat, lon = loc.lon, onRoute = null;
       // Show the live plane on its own leg's route line (nearest point).
       const near = gcNearestOnRoute(depLat, depLon, arrLat, arrLon, loc.lat, loc.lon);
       if (near && near.crossKm <= Math.max(100, near.routeKm / 4) && near.rawF > -0.1 && near.rawF < 1.1) {
-        lat = near.lat; lon = near.lon;
+        lat = near.lat; lon = near.lon; onRoute = near.f;
       }
       return {
-        lat, lon,
+        lat, lon, onRoute,
         track: num(loc.track_deg) ?? gcCourse(depLat, depLon, arrLat, arrLon),
         estimated: false, loc, depLat, depLon, arrLat, arrLon,
       };
@@ -203,7 +222,7 @@
     const [lat, lon] = gcPoint(depLat, depLon, arrLat, arrLon, f);
     const [aLat, aLon] = gcPoint(depLat, depLon, arrLat, arrLon, Math.min(1, f + 0.01));
     return {
-      lat, lon, track: gcCourse(lat, lon, aLat, aLon),
+      lat, lon, onRoute: f, track: gcCourse(lat, lon, aLat, aLon),
       estimated: true, loc, depLat, depLon, arrLat, arrLon,
     };
   }
@@ -274,6 +293,25 @@
     if (!geoCache) geoCache = { land: decodeGroups(G.land, G.q), lakes: decodeGroups(G.lakes, G.q), borders: decodeGroups(G.borders, G.q) };
     return geoCache;
   }
+  // Screen direction (SVG rotate degrees, clockwise from up) of a compass
+  // heading at (lat, lon) under the map projection. The map is north-up, but
+  // its x and y scales can differ slightly, so a true heading is not exactly
+  // the screen angle.
+  function screenAngleOfHeading(proj, lat, lon, heading) {
+    const step = 0.01;
+    const kx = Math.max(0.15, Math.cos(rad(lat)));
+    const [x1, y1] = proj(lat, lon);
+    const [x2, y2] = proj(lat + step * Math.cos(rad(heading)), lon + step * Math.sin(rad(heading)) / kx);
+    return (deg(Math.atan2(x2 - x1, y1 - y2)) + 360) % 360;
+  }
+  // Screen direction of the drawn route line at fraction f, toward the destination.
+  function routeScreenAngle(proj, mark, f) {
+    const e = 0.005;
+    const f0 = Math.max(0, Math.min(1 - e, f)), f1 = f0 + e;
+    const [x0, y0] = proj(...gcPoint(mark.depLat, mark.depLon, mark.arrLat, mark.arrLon, f0));
+    const [x1, y1] = proj(...gcPoint(mark.depLat, mark.depLon, mark.arrLat, mark.arrLon, f1));
+    return (deg(Math.atan2(x1 - x0, y0 - y1)) + 360) % 360;
+  }
   function trackMap(leg, t, st) {
     const mark = planeMark(leg, Date.now(), st);
     if (!mark) return null;
@@ -288,7 +326,12 @@
     const [px, py] = proj(mark.lat, mark.lon);
     const [ox, oy] = proj(mark.depLat, mark.depLon);
     const [dx, dy] = proj(mark.arrLat, mark.arrLon);
-    const plane = svgEl("g", { transform: `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${mark.track.toFixed(1)})`, class: mark.estimated ? "est" : "live" },
+    // On the line: point along the line toward the destination. Off the line
+    // (far from the route): the reported heading, converted to screen angle.
+    const angle = mark.onRoute != null
+      ? routeScreenAngle(proj, mark, mark.onRoute)
+      : screenAngleOfHeading(proj, mark.lat, mark.lon, mark.track);
+    const plane = svgEl("g", { transform: `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${angle.toFixed(1)})`, class: mark.estimated ? "est" : "live" },
       svgEl("path", { d: "M0,-8 L5,7 L0,4 L-5,7 Z", class: "edge" }),
       svgEl("path", { d: "M0,-8 L5,7 L0,4 L-5,7 Z" }));
     // Airport code beside its dot, on the upper side of the route line.
