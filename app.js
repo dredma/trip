@@ -245,6 +245,7 @@
     const [ox, oy] = proj(mark.depLat, mark.depLon);
     const [dx, dy] = proj(mark.arrLat, mark.arrLon);
     const plane = svgEl("g", { transform: `translate(${px.toFixed(1)} ${py.toFixed(1)}) rotate(${mark.track.toFixed(1)})`, class: mark.estimated ? "est" : "live" },
+      svgEl("path", { d: "M0,-8 L5,7 L0,4 L-5,7 Z", class: "halo" }),
       svgEl("path", { d: "M0,-8 L5,7 L0,4 L-5,7 Z" }));
     // Airport code beside its dot, on the upper side of the route line.
     const label = (x, y, code, tx, ty) => {

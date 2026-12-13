@@ -95,8 +95,11 @@ main { display: flex; flex-direction: column; gap: 12px; }
 .track-svg { display: block; width: 100%; height: auto; aspect-ratio: 320 / 140; }
 .track-svg .arc { fill: none; stroke: var(--primary); stroke-width: 2.2; stroke-linecap: round; }
 .track-svg .apt { fill: var(--primary); stroke: var(--surface); stroke-width: 1.2; }
-.track-svg .live path { fill: #e8a317; stroke: #e8a317; stroke-width: 1.2; stroke-linejoin: round; }
-.track-svg .est path { fill: none; stroke: var(--on-surface); stroke-width: 1.6; stroke-linejoin: round; }
+/* Live plane (in the air): red, same as the app's planeLiveColor, with a
+   thin white halo so it stands out on the map in light and dark themes. */
+.track-svg .live path { fill: #e53935; stroke: #e53935; stroke-width: 1.2; stroke-linejoin: round; }
+.track-svg .est path { fill: none; stroke: #e53935; stroke-width: 1.6; stroke-linejoin: round; }
+.track-svg .live path.halo, .track-svg .est path.halo { fill: none; stroke: #ffffff; stroke-width: 3.6; stroke-linejoin: round; }
 .track-svg { border-radius: 10px; }
 .track-svg .sea { fill: #d6e6f5; }
 .track-svg .land { fill: #f3efe6; stroke: #9fb3c8; stroke-width: 0.6; stroke-linejoin: round; }
