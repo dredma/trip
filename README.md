@@ -43,20 +43,19 @@ repo as `docs/terms-of-service.md`.
 
 ## Google Play badge
 
-The Play Store URL and live flag live in one place: `play.js`.
+Nimbo is live on Google Play. The Play Store URL lives in one place in
+`play.js`:
 
 ```js
 const PLAY_URL = "https://play.google.com/store/apps/details?id=com.kristian.nimbo";
-const PLAY_LIVE = false;
+const PLAY_LIVE = true;
 ```
 
-Keep `PLAY_LIVE` at `false` until the listing is public. The landing then shows a
-non-clickable “Coming soon on Google Play” label (not the official badge, and
-not a link).
-
-When the listing is live, set `PLAY_LIVE` to `true` and leave `PLAY_URL`
-unchanged. The page then shows Google’s official “Get it on Google Play” badge
-(`badges/google-play-badge.png`, unmodified) and links to that URL.
+The landing page shows Google’s official “Get it on Google Play” badge
+(`badges/google-play-badge.png`, unmodified) in the hero and in the
+“Try it free” section, and each badge links to the Play Store page. The badges
+are written directly in `index.html`, so they work without JavaScript;
+`play.js` fills the same `[data-play]` slots with the same badge.
 
 The official badge is used under
 [Google Play badge guidelines](https://play.google.com/intl/en_us/badges/): only

@@ -13,8 +13,8 @@ const trip = fs.readFileSync(path.join(root, 'trip/index.html'), 'utf8');
 
 ok(/<script src="redirect.js"><\/script>/.test(html), 'redirect script in head');
 ok(html.indexOf('redirect.js') < html.indexOf('<title>'), 'redirect runs early');
-ok(/Coming soon on Google Play/.test(html), 'Play badge');
-ok(!/play\.google\.com|play.google.com/.test(html), 'no Play Store link');
+ok((html.match(/class="play-badge" href="https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.kristian\.nimbo"/g) || []).length === 2 && (html.match(/badges\/google-play-badge\.png/g) || []).length === 2, 'official Play badge links in both slots, without JS');
+ok((html.match(/play\.google\.com\/store\/apps\/details\?id=com\.kristian\.nimbo/g) || []).length === 5, "Play Store links: two badges, FAQ, FAQ JSON-LD, installUrl");
 ok(/contact@nimbo.fly/.test(html), 'contact email');
 ok(/href="privacy\/"/.test(html), 'privacy link');
 ok(/href="terms\/"/.test(html), 'terms link');
@@ -85,8 +85,8 @@ ok(apply('https://nimbo.fly/?h=12') == null, 'no redirect without t');
 
 const play = fs.readFileSync(path.join(root, 'play.js'), 'utf8');
 ok(/const PLAY_URL = "https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.kristian\.nimbo"/.test(play), 'Play URL in play.js');
-ok(/const PLAY_LIVE = false/.test(play), 'Play listing flagged as not live');
-ok(!/PLAY_LIVE = true/.test(play), 'Play listing is not live yet');
+ok(/const PLAY_LIVE = true/.test(play), 'Play listing flagged as live');
+ok(!/PLAY_LIVE = false/.test(play), 'Play listing is not flagged as not live');
 
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 ok(/document\.title = .* · Nimbo/.test(app), 'viewer document title uses Nimbo');
@@ -111,7 +111,8 @@ ok(/landing\.css\?v=10/.test(html) && /\.faq details/.test(css) && /\.bezel vide
 
 
 ok(/flight log app for Android/.test(html), 'homepage names flight log app for Android');
-ok(/Coming soon on Google Play/.test(html) && !/closed test/i.test(html), 'coming soon, no testing mention');
+ok(!/coming soon/i.test(html) && !/closed test/i.test(html), 'no coming soon, no testing mention');
+ok(/"installUrl": "https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.kristian\.nimbo"/.test(html), 'app JSON-LD installUrl');
 ok(/og:site_name" content="Nimbo"/.test(html) && /og:locale" content="en"/.test(html), 'og site_name and locale');
 ok(/twitter:image:alt" content="/.test(html), 'twitter image alt');
 ok(/MobileApplication/.test(html) && /SoftwareApplication/.test(html) && /TravelApplication/.test(html) && /"operatingSystem": "Android"/.test(html), 'app JSON-LD');

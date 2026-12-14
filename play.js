@@ -1,11 +1,12 @@
 // Google Play listing for Nimbo (com.kristian.nimbo).
 //
-// Flip PLAY_LIVE to true when the listing is public. PLAY_URL is the official
-// store page. Until then the landing shows a non-clickable “Coming soon on
-// Google Play” label. When live, it becomes the official “Get it on Google
-// Play” badge and links to PLAY_URL. See the README.
+// Nimbo is live on Google Play. The landing page has the official
+// "Get it on Google Play" badge linking to PLAY_URL written directly in
+// index.html, so it works without JavaScript too. This script only makes the
+// two places agree: every [data-play] slot gets the badge linking to PLAY_URL.
+// See the README.
 const PLAY_URL = "https://play.google.com/store/apps/details?id=com.kristian.nimbo";
-const PLAY_LIVE = false;
+const PLAY_LIVE = true;
 
 (function () {
   if (!PLAY_LIVE) return;
