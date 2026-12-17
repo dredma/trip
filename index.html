@@ -5,7 +5,7 @@
 <script src="redirect.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#DD3082">
 <title>Nimbo – My Flight Log</title>
 <meta name="description" content="Nimbo is a flight log app for Android. Scan a boarding pass, follow live gates and delays, and see every route on a map — all on your phone.">
@@ -354,5 +354,6 @@
 </script>
 <script src="play.js"></script>
 <script src="gallery.js"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "7d26cb55820c40c7831dc4c62d6a9ec6"}'></script>
 </body>
 </html>
