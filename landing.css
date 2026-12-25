@@ -460,3 +460,25 @@ a { color: var(--accent); }
   * { scroll-behavior: auto; }
   .faq summary::after { transition: none; }
 }
+
+/* "Your year in flights": the year video in a phone frame, same look as the hero. */
+.year-video .sample-note {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.year-video .phone {
+  margin: 24px auto 24px;
+}
+.year-video .bezel {
+  padding: 3%;
+  border-radius: 28px;
+  border: 0;
+}
+.year-video .bezel video {
+  border-radius: 21px;
+  aspect-ratio: 9 / 16;
+  background: #060b1a;
+}
+@media (min-width: 1100px) and (min-height: 561px) {
+  .year-video .sample-note { font-size: 16px; }
+}

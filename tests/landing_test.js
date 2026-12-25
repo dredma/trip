@@ -107,7 +107,7 @@ const og = fs.readFileSync(path.join(root, 'og.png'));
 ok(og[0] === 0x89 && og.toString('ascii', 1, 4) === 'PNG', 'og.png is a PNG');
 ok(og.readUInt32BE(16) === 1200 && og.readUInt32BE(20) === 630, 'og.png is 1200x630');
 ok(og.length < 300 * 1024, 'og.png under 300 KB');
-ok(/landing\.css\?v=10/.test(html) && /\.faq details/.test(css) && /\.bezel video/.test(css), 'FAQ styles, video bezel, cache bump');
+ok(/landing\.css\?v=11/.test(html) && /\.faq details/.test(css) && /\.bezel video/.test(css), 'FAQ styles, video bezel, cache bump');
 
 
 ok(/flight log app for Android/.test(html), 'homepage names flight log app for Android');

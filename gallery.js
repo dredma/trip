@@ -101,3 +101,51 @@
 
   Array.prototype.forEach.call(document.querySelectorAll('.strip'), setup);
 })();
+
+// "Your year in flights" clip: the file is only fetched when the section is
+// near the screen, so it does not slow the first page load. It plays muted
+// and looped while on screen, and stays on its poster with reduced motion.
+(function () {
+  'use strict';
+  var video = document.querySelector('.year-video video');
+  if (!video) return;
+  var source = video.querySelector('source[data-src]');
+  var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var loaded = false, visible = false;
+  function showPoster() {
+    var p = video.getAttribute('data-poster');
+    if (p && !video.getAttribute('poster')) video.setAttribute('poster', p);
+  }
+  function load() {
+    if (loaded || !source) return;
+    loaded = true;
+    showPoster();
+    source.src = source.getAttribute('data-src');
+    video.preload = 'auto';
+    video.load();
+  }
+  function update() {
+    if (still.matches) {
+      video.pause();
+      return;
+    }
+    if (!visible) { video.pause(); return; }
+    load();
+    var play = video.play();
+    if (play && play.catch) play.catch(function () {});
+  }
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting) { showPoster(); if (!still.matches) load(); }
+    }, { rootMargin: '300px 0px' }).observe(video);
+    new IntersectionObserver(function (es) {
+      visible = es[0].isIntersecting;
+      if (visible) showPoster();
+      update();
+    }, { threshold: 0.25 }).observe(video);
+  } else {
+    visible = true; showPoster(); update();
+  }
+  if (still.addEventListener) still.addEventListener('change', update);
+  else if (still.addListener) still.addListener(update);
+})();
