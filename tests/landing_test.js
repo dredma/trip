@@ -131,5 +131,9 @@ ok(fs.existsSync(path.join(root, 'privacy/trip-links/index.html')), 'trip-links 
 const redir = fs.readFileSync(path.join(root, 'privacy.html'), 'utf8');
 ok(/http-equiv="refresh"/.test(redir) && /canonical" href="https:\/\/nimbo\.fly\/privacy\/"/.test(redir) && /noindex/.test(redir), 'privacy.html redirects to /privacy/');
 ok(fs.existsSync(path.join(root, 'shots/globe-540.webp')), 'webp video poster file');
+ok(/data-src="shots\/year-video-badges-720\.mp4"/.test(html) && /data-poster="shots\/year-video-badges-540\.webp"/.test(html), 'year video uses the badges version under new filenames');
+ok(!/shots\/year-video-(720\.mp4|540\.webp)/.test(html), 'year video no longer references the old files');
+ok(fs.existsSync(path.join(root, 'shots/year-video-badges-720.mp4')) && fs.existsSync(path.join(root, 'shots/year-video-badges-540.webp')), 'year video badges files exist');
+ok(/aria-label="Sample year in flights video:[^"]*badges earned that year/.test(html), 'year video description mentions badges');
 
 console.log('ok    landing page');
